@@ -1,0 +1,37 @@
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Editor
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# Node (万一以后加)
+node_modules/
+package-lock.json
+yarn.lock
+
+# Logs
+*.log
+
+# 临时文件
+*.tmp
+*.bak
+
+# 目录里跟本项目无关的其他项目 / 脚本
+bilibili_transcribe/
+covers/
+research/
+.gitkeep
+connect-claude-host.ps1

@@ -1,0 +1,867 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>OBS 录屏控制台</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+    background: #0f1115;
+    color: #e0e0e0;
+    min-height: 100vh;
+    padding: 24px;
+  }
+  .container { max-width: 960px; margin: 0 auto; }
+  header {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 24px; padding-bottom: 16px;
+    border-bottom: 1px solid #2a2e36;
+  }
+  h1 { font-size: 22px; font-weight: 600; }
+  h2 { font-size: 13px; font-weight: 500; color: #8a92a3; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 14px; }
+  .badge {
+    padding: 4px 12px; border-radius: 12px; font-size: 12px; font-weight: 500;
+    background: #2a2e36; color: #8a92a3;
+  }
+  .badge.connected { background: rgba(46, 204, 113, 0.15); color: #2ecc71; }
+  .badge.disconnected { background: rgba(231, 76, 60, 0.15); color: #e74c3c; }
+  .badge.error { background: rgba(241, 196, 15, 0.15); color: #f1c40f; }
+
+  .card {
+    background: #181b22;
+    border: 1px solid #2a2e36;
+    border-radius: 8px;
+    padding: 20px;
+    margin-bottom: 16px;
+  }
+
+  /* ===== Server Tabs ===== */
+  .server-tabs {
+    display: flex; flex-wrap: wrap; gap: 8px;
+    margin-bottom: 16px;
+    align-items: center;
+    min-height: 40px;
+  }
+  .server-tab {
+    display: flex; align-items: center; gap: 8px;
+    padding: 6px 8px 6px 12px;
+    background: #0f1115;
+    border: 1px solid #2a2e36;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: all 0.15s;
+    max-width: 320px;
+  }
+  .server-tab:hover { border-color: #3a3e48; }
+  .server-tab.active {
+    border-color: #00aaff;
+    background: rgba(0, 170, 255, 0.08);
+    box-shadow: 0 0 0 1px rgba(0, 170, 255, 0.2);
+  }
+  .server-tab-info { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1; }
+  .nickname-input {
+    background: transparent; border: none; color: #e0e0e0;
+    font-size: 13px; font-weight: 600; padding: 0; margin: 0;
+    width: 100%; outline: none; font-family: inherit;
+  }
+  .nickname-input:focus {
+    background: #181b22; border-radius: 3px;
+    padding: 1px 4px; margin: -1px -4px;
+  }
+  .server-host-text {
+    font-size: 10px; color: #8a92a3; font-family: ui-monospace, monospace;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .tab-delete {
+    width: 22px; height: 22px; padding: 0;
+    background: transparent; color: #555;
+    font-size: 16px; line-height: 1;
+    border: none; border-radius: 4px; cursor: pointer;
+    flex-shrink: 0;
+  }
+  .tab-delete:hover { background: rgba(231, 76, 60, 0.2); color: #e74c3c; }
+  .server-add {
+    width: 38px; height: 38px;
+    background: transparent; color: #8a92a3;
+    border: 1px dashed #2a2e36; border-radius: 6px;
+    font-size: 20px; line-height: 1; cursor: pointer;
+    flex-shrink: 0;
+  }
+  .server-add:hover { border-color: #00aaff; border-style: solid; color: #00aaff; }
+  .empty-hint {
+    font-size: 12px; color: #8a92a3; padding: 10px;
+    background: rgba(0, 170, 255, 0.05);
+    border: 1px dashed #2a2e36;
+    border-radius: 6px;
+    width: 100%;
+    text-align: center;
+  }
+
+  /* ===== Form ===== */
+  .form-grid {
+    display: grid; grid-template-columns: 2fr 1fr 2fr auto; gap: 12px;
+    align-items: end;
+  }
+  label { display: block; font-size: 12px; color: #8a92a3; margin-bottom: 6px; }
+  input {
+    width: 100%; padding: 10px 12px;
+    background: #0f1115; border: 1px solid #2a2e36; border-radius: 6px;
+    color: #e0e0e0; font-size: 14px; font-family: inherit;
+    transition: border-color 0.2s;
+  }
+  input:focus { outline: none; border-color: #00aaff; }
+
+  button {
+    padding: 10px 18px; border: none; border-radius: 6px;
+    font-size: 14px; font-weight: 500; cursor: pointer;
+    background: #2a2e36; color: #e0e0e0; font-family: inherit;
+    transition: all 0.15s; white-space: nowrap;
+  }
+  button:hover:not(:disabled) { background: #353a44; transform: translateY(-1px); }
+  button:active:not(:disabled) { transform: translateY(0); }
+  button:disabled { opacity: 0.4; cursor: not-allowed; }
+  button.primary { background: #00aaff; color: #fff; }
+  button.primary:hover:not(:disabled) { background: #0088dd; }
+  button.danger { background: #e74c3c; color: #fff; }
+  button.danger:hover:not(:disabled) { background: #c0392b; }
+  button.warn { background: #f39c12; color: #fff; }
+  button.warn:hover:not(:disabled) { background: #d68910; }
+  button.success { background: #2ecc71; color: #fff; }
+  button.success:hover:not(:disabled) { background: #27ae60; }
+
+  .btn-group { display: flex; gap: 10px; margin-top: 16px; flex-wrap: wrap; }
+
+  .recording-display {
+    display: flex; align-items: center; gap: 16px;
+    padding: 20px; background: #0f1115; border-radius: 8px;
+    margin-bottom: 16px;
+  }
+  .rec-dot {
+    width: 16px; height: 16px; border-radius: 50%;
+    background: #555; flex-shrink: 0;
+    box-shadow: 0 0 0 0 rgba(231, 76, 60, 0);
+    transition: all 0.3s;
+  }
+  .rec-dot.live { background: #e74c3c; animation: pulse 1.4s infinite; }
+  .rec-dot.paused { background: #f39c12; }
+  @keyframes pulse {
+    0% { box-shadow: 0 0 0 0 rgba(231, 76, 60, 0.6); }
+    70% { box-shadow: 0 0 0 10px rgba(231, 76, 60, 0); }
+    100% { box-shadow: 0 0 0 0 rgba(231, 76, 60, 0); }
+  }
+  .rec-info { flex: 1; min-width: 0; }
+  .rec-state { font-size: 18px; font-weight: 600; margin-bottom: 4px; }
+  .rec-state.live { color: #e74c3c; }
+  .rec-state.paused { color: #f39c12; }
+  .rec-meta { font-size: 12px; color: #8a92a3; font-family: ui-monospace, monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  .stats {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px;
+    margin-bottom: 16px;
+  }
+  .stat-box {
+    background: #0f1115; padding: 14px; border-radius: 6px;
+    border: 1px solid #2a2e36;
+  }
+  .stat-label { font-size: 11px; color: #8a92a3; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 6px; }
+  .stat-value { font-size: 18px; font-weight: 600; font-family: ui-monospace, monospace; }
+
+  .log-area {
+    background: #0a0c10; border: 1px solid #2a2e36; border-radius: 6px;
+    padding: 12px; height: 180px; overflow-y: auto;
+    font-family: ui-monospace, "Cascadia Code", monospace; font-size: 12px;
+    line-height: 1.5;
+  }
+  .log-line { color: #8a92a3; }
+  .log-line.info { color: #00aaff; }
+  .log-line.success { color: #2ecc71; }
+  .log-line.warn { color: #f39c12; }
+  .log-line.error { color: #e74c3c; }
+  .log-line .ts { color: #555; margin-right: 8px; }
+
+  .footer { text-align: center; padding: 20px; color: #555; font-size: 12px; }
+  .footer code { background: #181b22; padding: 2px 6px; border-radius: 3px; }
+
+  @media (max-width: 720px) {
+    .form-grid { grid-template-columns: 1fr 1fr; }
+    .form-grid > div:last-child { grid-column: 1 / -1; }
+    .stats { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <h1>🎬 OBS 录屏控制台</h1>
+    <span id="connBadge" class="badge disconnected">未连接</span>
+  </header>
+
+  <div class="card">
+    <h2>服务器列表</h2>
+    <div id="serverTabs" class="server-tabs"></div>
+
+    <div class="form-grid">
+      <div>
+        <label>服务器 IP / 地址</label>
+        <input id="serverIp" placeholder="127.0.0.1 或 192.168.1.100">
+      </div>
+      <div>
+        <label>端口</label>
+        <input id="serverPort" value="4455">
+      </div>
+      <div>
+        <label>密码</label>
+        <input id="serverPassword" type="password" placeholder="OBS WebSocket 密码">
+      </div>
+      <div>
+        <label>&nbsp;</label>
+        <button id="connectBtn" class="primary">连接</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>录制控制</h2>
+    <div class="recording-display">
+      <div id="recDot" class="rec-dot"></div>
+      <div class="rec-info">
+        <div id="recState" class="rec-state">未录制</div>
+        <div id="recPath" class="rec-meta">等待连接...</div>
+      </div>
+    </div>
+
+    <div class="stats">
+      <div class="stat-box">
+        <div class="stat-label">时长</div>
+        <div id="statDuration" class="stat-value">00:00:00</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-label">大小</div>
+        <div id="statSize" class="stat-value">0 MB</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-label">FPS</div>
+        <div id="statRate" class="stat-value">--</div>
+      </div>
+    </div>
+
+    <div class="btn-group">
+      <button id="startBtn" class="danger" disabled>⏺ 开始录制</button>
+      <button id="pauseBtn" class="warn" disabled>⏸ 暂停</button>
+      <button id="resumeBtn" class="success" disabled>▶ 恢复</button>
+      <button id="stopBtn" disabled>⏹ 停止</button>
+      <button id="refreshBtn" disabled>🔄 刷新状态</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>日志</h2>
+    <div id="logArea" class="log-area"></div>
+  </div>
+
+  <div class="footer">
+    支持 OBS Studio 28.0+ | 默认端口 4455 | 详细使用: <code>工具 → WebSocket 服务器设置</code>
+  </div>
+</div>
+
+<script>
+// ========== OBS WebSocket 5.x 客户端 ==========
+class OBSClient {
+  constructor() {
+    this.ws = null;
+    this.messageId = 0;
+    this.pending = new Map();
+    this.eventHandlers = new Map();
+    this.connected = false;
+  }
+
+  async connect(host, port, password) {
+    return new Promise((resolve, reject) => {
+      const url = `ws://${host}:${port}`;
+      this.log('info', `连接 ${url} ...`);
+      try {
+        this.ws = new WebSocket(url);
+      } catch (err) {
+        reject(new Error('WebSocket 创建失败: ' + err.message));
+        return;
+      }
+
+      const timeout = setTimeout(() => {
+        this.ws.close();
+        reject(new Error('连接超时 (10s)'));
+      }, 10000);
+
+      this.ws.onopen = () => {
+        // obs-websocket 5.x 协议：客户端不主动发 Hello，等服务器先发
+      };
+
+      this.ws.onmessage = async (e) => {
+        const msg = JSON.parse(e.data);
+        if (msg.op === 0) {
+          // 服务器 Hello
+          if (msg.d && msg.d.authentication) {
+            try {
+              const { salt, challenge } = msg.d.authentication;
+              const secret = await sha256(password + salt);
+              const auth = await sha256(secret + challenge);
+              this.send({ op: 1, d: { rpcVersion: 1, authentication: auth, eventSubscriptions: 0xFFFFFFFF } });
+            } catch (err) {
+              clearTimeout(timeout);
+              this.ws.close();
+              reject(new Error('认证失败: ' + err.message));
+            }
+          }
+        } else if (msg.op === 2) {
+          // Identified - 认证成功
+          clearTimeout(timeout);
+          this.connected = true;
+          this.log('success', `已连接到 OBS WebSocket v${msg.d.obsWebSocketVersion || '5.x'}`);
+          resolve(msg.d);
+        } else if (msg.op === 5) {
+          // Event
+          const handler = this.eventHandlers.get(msg.d.eventType);
+          if (handler) handler(msg.d.eventData);
+          this.eventHandlers.forEach((h, t) => {
+            if (t === '*' || t === msg.d.eventType) h(msg.d.eventData);
+          });
+        } else if (msg.op === 7) {
+          // RequestResponse
+          const cb = this.pending.get(msg.d.requestId);
+          if (cb) {
+            this.pending.delete(msg.d.requestId);
+            cb(msg.d);
+          }
+        }
+      };
+
+      this.ws.onerror = () => {
+        clearTimeout(timeout);
+        reject(new Error('WebSocket 连接错误，请检查 IP/端口/防火墙'));
+      };
+
+      this.ws.onclose = () => {
+        this.connected = false;
+        if (this.onDisconnect) this.onDisconnect();
+      };
+    });
+  }
+
+  send(data) {
+    if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+      this.ws.send(JSON.stringify(data));
+    }
+  }
+
+  request(requestType, requestData = {}) {
+    return new Promise((resolve, reject) => {
+      const requestId = `req-${++this.messageId}`;
+      this.pending.set(requestId, (resp) => {
+        if (resp.requestStatus && resp.requestStatus.result) {
+          resolve(resp.responseData || {});
+        } else {
+          reject(new Error(resp.requestStatus?.comment || '请求失败'));
+        }
+      });
+      this.send({ op: 6, d: { requestType, requestId, requestData } });
+    });
+  }
+
+  on(eventType, handler) {
+    this.eventHandlers.set(eventType, handler);
+  }
+
+  disconnect() {
+    if (this.ws) {
+      this.ws.close();
+      this.ws = null;
+    }
+    this.connected = false;
+  }
+
+  log(level, msg) {
+    if (this.onLog) this.onLog(level, msg);
+  }
+}
+
+// ========== 工具 ==========
+async function sha256(str) {
+  const data = new TextEncoder().encode(str);
+  const hash = await crypto.subtle.digest('SHA-256', data);
+  return arrayBufferToBase64(hash);
+}
+
+function arrayBufferToBase64(buffer) {
+  const bytes = new Uint8Array(buffer);
+  let binary = '';
+  for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+  return btoa(binary);
+}
+
+function formatTime(ms) {
+  if (!ms || ms < 0) return '00:00:00';
+  const totalSec = Math.floor(ms / 1000);
+  const h = String(Math.floor(totalSec / 3600)).padStart(2, '0');
+  const m = String(Math.floor((totalSec % 3600) / 60)).padStart(2, '0');
+  const s = String(totalSec % 60).padStart(2, '0');
+  return `${h}:${m}:${s}`;
+}
+
+function formatSize(bytes) {
+  if (!bytes) return '0 MB';
+  const mb = bytes / 1024 / 1024;
+  if (mb < 1024) return mb.toFixed(1) + ' MB';
+  return (mb / 1024).toFixed(2) + ' GB';
+}
+
+function parseTimecode(tc) {
+  if (!tc) return 0;
+  const parts = tc.split(':');
+  if (parts.length !== 3) return 0;
+  const h = parseInt(parts[0]) || 0;
+  const m = parseInt(parts[1]) || 0;
+  const s = parseFloat(parts[2]) || 0;
+  return Math.floor((h * 3600 + m * 60 + s) * 1000);
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+}
+
+function uuid() {
+  return (crypto.randomUUID && crypto.randomUUID()) ||
+    'srv-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8);
+}
+
+// ========== Server 管理 ==========
+class ServerManager {
+  constructor() {
+    this.servers = JSON.parse(localStorage.getItem('obs_servers') || '[]');
+    this.activeId = localStorage.getItem('obs_active_id') || null;
+
+    // 兼容旧的单服务器配置
+    if (this.servers.length === 0) {
+      const old = localStorage.getItem('obs_server');
+      if (old) {
+        try {
+          const cfg = JSON.parse(old);
+          if (cfg.host) {
+            this.servers.push({
+              id: uuid(),
+              nickname: '默认服务器',
+              host: cfg.host,
+              port: cfg.port || '4455',
+              password: cfg.password || ''
+            });
+            this.activeId = this.servers[0].id;
+            this.save();
+            localStorage.removeItem('obs_server');
+          }
+        } catch {}
+      }
+    }
+
+    if (this.servers.length > 0 && !this.servers.find(s => s.id === this.activeId)) {
+      this.activeId = this.servers[0].id;
+      this.save();
+    }
+  }
+
+  save() {
+    localStorage.setItem('obs_servers', JSON.stringify(this.servers));
+    localStorage.setItem('obs_active_id', this.activeId || '');
+  }
+
+  getActive() {
+    return this.servers.find(s => s.id === this.activeId);
+  }
+
+  add() {
+    const s = {
+      id: uuid(),
+      nickname: `服务器 ${this.servers.length + 1}`,
+      host: '',
+      port: '4455',
+      password: ''
+    };
+    this.servers.push(s);
+    this.activeId = s.id;
+    this.save();
+    return s;
+  }
+
+  remove(id) {
+    this.servers = this.servers.filter(s => s.id !== id);
+    if (this.activeId === id) {
+      this.activeId = this.servers[0]?.id || null;
+    }
+    this.save();
+  }
+
+  setActive(id) {
+    if (this.servers.find(s => s.id === id)) {
+      this.activeId = id;
+      this.save();
+    }
+  }
+
+  update(id, patch) {
+    const s = this.servers.find(s => s.id === id);
+    if (s) {
+      Object.assign(s, patch);
+      this.save();
+    }
+  }
+}
+
+// ========== 状态 ==========
+const $ = (id) => document.getElementById(id);
+const obs = new OBSClient();
+const serverManager = new ServerManager();
+let lastRecordStatus = null;
+// 本地录制计时（基于 Date.now，避免依赖 OBS 推送的 timecode）
+let recordStartTime = null;   // 录制开始的本地时间（ms）
+let totalPausedMs = 0;        // 累计暂停时长
+let pauseStartTime = null;    // 当前暂停的开始时间（null 表示未暂停）
+let recordPaused = false;     // 是否暂停中
+
+function addLog(level, msg) {
+  const area = $('logArea');
+  const ts = new Date().toLocaleTimeString('zh-CN', { hour12: false });
+  const line = document.createElement('div');
+  line.className = `log-line ${level}`;
+  line.innerHTML = `<span class="ts">${ts}</span>${escapeHtml(msg)}`;
+  area.appendChild(line);
+  area.scrollTop = area.scrollHeight;
+  while (area.children.length > 200) area.removeChild(area.firstChild);
+}
+
+function setConnStatus(state, text) {
+  const badge = $('connBadge');
+  badge.className = 'badge ' + state;
+  badge.textContent = text;
+}
+
+function setControlButtons(connected, recording, paused) {
+  $('connectBtn').disabled = connected || !serverManager.getActive();
+  $('startBtn').disabled = !connected || recording;
+  $('stopBtn').disabled = !connected || !recording;
+  $('pauseBtn').disabled = !connected || !recording || paused;
+  $('resumeBtn').disabled = !connected || !paused;
+  $('refreshBtn').disabled = !connected;
+}
+
+function updateRecordingUI(state) {
+  const dot = $('recDot');
+  const stateText = $('recState');
+  if (state === 'recording') {
+    dot.className = 'rec-dot live';
+    stateText.className = 'rec-state live';
+    stateText.textContent = '● 正在录制';
+  } else if (state === 'paused') {
+    dot.className = 'rec-dot paused';
+    stateText.className = 'rec-state paused';
+    stateText.textContent = '⏸ 已暂停';
+  } else {
+    dot.className = 'rec-dot';
+    stateText.className = 'rec-state';
+    stateText.textContent = '未录制';
+  }
+}
+
+async function refreshRecordStatus() {
+  if (!obs.connected) return;
+  try {
+    const data = await obs.request('GetRecordStatus');
+    lastRecordStatus = data;
+    applyRecordStatus(data);
+  } catch (err) {
+    addLog('error', '获取录制状态失败: ' + err.message);
+  }
+}
+
+function applyRecordStatus(data) {
+  const now = Date.now();
+  const elapsedSoFar = parseTimecode(data.outputTimecode);
+  if (data.outputActive && data.outputPaused) {
+    // 暂停中：从 outputTimecode 反推开始时间，暂停从 now 算起
+    recordStartTime = now - elapsedSoFar;
+    totalPausedMs = 0;
+    pauseStartTime = now;
+    recordPaused = true;
+    updateRecordingUI('paused');
+    setControlButtons(true, true, true);
+  } else if (data.outputActive) {
+    // 录制中：从 outputTimecode 反推开始时间
+    recordStartTime = now - elapsedSoFar;
+    totalPausedMs = 0;
+    pauseStartTime = null;
+    recordPaused = false;
+    updateRecordingUI('recording');
+    setControlButtons(true, true, false);
+  } else {
+    recordStartTime = null;
+    totalPausedMs = 0;
+    pauseStartTime = null;
+    recordPaused = false;
+    updateRecordingUI('idle');
+    setControlButtons(true, false, false);
+  }
+  $('statDuration').textContent = formatTime(elapsedSoFar);
+  $('statSize').textContent = formatSize(data.outputBytes);
+  $('recPath').textContent = data.outputPath || '等待录制...';
+  $('recPath').title = data.outputPath || '';
+}
+
+// ========== Server Tabs 渲染 ==========
+function renderServerTabs() {
+  const container = $('serverTabs');
+  container.innerHTML = '';
+
+  if (serverManager.servers.length === 0) {
+    const hint = document.createElement('div');
+    hint.className = 'empty-hint';
+    hint.textContent = '👇 点 + 添加你的第一个 OBS 服务器';
+    container.appendChild(hint);
+  } else {
+    serverManager.servers.forEach(s => {
+      const tab = document.createElement('div');
+      tab.className = 'server-tab' + (s.id === serverManager.activeId ? ' active' : '');
+      tab.dataset.id = s.id;
+      tab.innerHTML = `
+        <div class="server-tab-info">
+          <input class="nickname-input" type="text" value="${escapeHtml(s.nickname)}" maxlength="40" title="双击或点击编辑">
+          <span class="server-host-text">${escapeHtml(s.host || '未设置')}:${escapeHtml(s.port || '4455')}</span>
+        </div>
+        <button class="tab-delete" title="删除此服务器">×</button>
+      `;
+      // 点击 tab 主体（除 input 和删除按钮）切换 active
+      tab.addEventListener('click', (e) => {
+        if (e.target.classList.contains('tab-delete')) return;
+        if (e.target.classList.contains('nickname-input')) return;
+        selectServer(s.id);
+      });
+      // 编辑 nickname
+      const nickInput = tab.querySelector('.nickname-input');
+      nickInput.addEventListener('input', () => {
+        s.nickname = nickInput.value;
+        serverManager.save();
+      });
+      nickInput.addEventListener('click', (e) => e.stopPropagation());
+      nickInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') nickInput.blur();
+      });
+      // 删除
+      tab.querySelector('.tab-delete').addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (confirm(`确定删除「${s.nickname}」?`)) {
+          serverManager.remove(s.id);
+          renderServerTabs();
+          fillFormFromActive();
+          setControlButtons(obs.connected, false, false);
+        }
+      });
+      container.appendChild(tab);
+    });
+  }
+
+  // + 按钮
+  const addBtn = document.createElement('button');
+  addBtn.className = 'server-add';
+  addBtn.textContent = '+';
+  addBtn.title = '添加新服务器';
+  addBtn.addEventListener('click', () => {
+    serverManager.add();
+    renderServerTabs();
+    fillFormFromActive();
+    setControlButtons(obs.connected, false, false);
+    // 自动 focus 到新加的 nickname input
+    setTimeout(() => {
+      const active = document.querySelector('.server-tab.active .nickname-input');
+      if (active) { active.focus(); active.select(); }
+    }, 50);
+  });
+  container.appendChild(addBtn);
+}
+
+function selectServer(id) {
+  if (obs.connected) {
+    const current = serverManager.getActive();
+    const target = serverManager.servers.find(x => x.id === id);
+    if (!confirm(`当前已连接到「${current?.nickname}」(${current?.host}:${current?.port})\n\n切换到「${target?.nickname}」将自动断开当前连接。\n\n确定切换吗？`)) {
+      return;
+    }
+    obs.disconnect();
+    addLog('warn', `已断开「${current?.nickname}」`);
+  }
+  serverManager.setActive(id);
+  renderServerTabs();
+  fillFormFromActive();
+  setControlButtons(false, false, false);
+}
+
+function fillFormFromActive() {
+  const s = serverManager.getActive();
+  if (s) {
+    $('serverIp').value = s.host || '';
+    $('serverPort').value = s.port || '4455';
+    $('serverPassword').value = s.password || '';
+  } else {
+    $('serverIp').value = '';
+    $('serverPort').value = '4455';
+    $('serverPassword').value = '';
+  }
+  setControlButtons(obs.connected, false, false);
+}
+
+// 表单内容变化时同步到当前 server
+function bindFormSync() {
+  const sync = (key, inputId) => {
+    $(inputId).addEventListener('input', () => {
+      const s = serverManager.getActive();
+      if (!s) return;
+      s[key] = $(inputId).value;
+      serverManager.save();
+      // 更新 tab 上的 host 副标题
+      const tab = document.querySelector(`.server-tab[data-id="${s.id}"] .server-host-text`);
+      if (tab) tab.textContent = `${s.host || '未设置'}:${s.port || '4455'}`;
+    });
+  };
+  sync('host', 'serverIp');
+  sync('port', 'serverPort');
+  sync('password', 'serverPassword');
+}
+
+// ========== 事件绑定 ==========
+obs.onLog = (level, msg) => addLog(level, msg);
+
+obs.on('RecordStateChanged', (data) => {
+  const s = serverManager.getActive();
+  const tag = s ? `[${s.nickname}] ` : '';
+  addLog('info', `${tag}录制状态变化: ${data.outputState}`);
+  const now = Date.now();
+  if (data.outputState === 'OBS_WEBSOCKET_OUTPUT_STARTED') {
+    recordStartTime = now;
+    totalPausedMs = 0;
+    pauseStartTime = null;
+    recordPaused = false;
+    updateRecordingUI('recording');
+    setControlButtons(true, true, false);
+  } else if (data.outputState === 'OBS_WEBSOCKET_OUTPUT_PAUSED') {
+    recordPaused = true;
+    pauseStartTime = now;
+    updateRecordingUI('paused');
+    setControlButtons(true, true, true);
+  } else if (data.outputState === 'OBS_WEBSOCKET_OUTPUT_RESUMED') {
+    if (pauseStartTime) {
+      totalPausedMs += now - pauseStartTime;
+      pauseStartTime = null;
+    }
+    recordPaused = false;
+    updateRecordingUI('recording');
+    setControlButtons(true, true, false);
+  } else if (data.outputState === 'OBS_WEBSOCKET_OUTPUT_STOPPED') {
+    recordStartTime = null;
+    totalPausedMs = 0;
+    pauseStartTime = null;
+    recordPaused = false;
+    updateRecordingUI('idle');
+    setControlButtons(true, false, false);
+    addLog('success', '录制已停止');
+  }
+  setTimeout(refreshRecordStatus, 300);
+});
+
+obs.onDisconnect = () => {
+  recordStartTime = null;
+  totalPausedMs = 0;
+  pauseStartTime = null;
+  recordPaused = false;
+  addLog('warn', '连接已断开');
+  setConnStatus('disconnected', '已断开');
+  setControlButtons(false, false, false);
+  updateRecordingUI('idle');
+};
+
+$('connectBtn').addEventListener('click', async () => {
+  const s = serverManager.getActive();
+  if (!s) { addLog('error', '请先选择一个服务器'); return; }
+  const host = $('serverIp').value.trim();
+  const port = $('serverPort').value.trim() || '4455';
+  const password = $('serverPassword').value;
+  if (!host) { addLog('error', '请填写服务器 IP'); return; }
+
+  $('connectBtn').disabled = true;
+  setConnStatus('error', '连接中...');
+
+  try {
+    await obs.connect(host, port, password);
+    setConnStatus('connected', `已连接: ${s.nickname}`);
+    setTimeout(refreshRecordStatus, 200);
+    try {
+      const stats = await obs.request('GetStats');
+      $('statRate').textContent = `${stats.activeFps?.toFixed(0) || '--'} fps`;
+    } catch {}
+  } catch (err) {
+    addLog('error', `[${s.nickname}] ${err.message}`);
+    setConnStatus('disconnected', '连接失败');
+  } finally {
+    $('connectBtn').disabled = false;
+  }
+});
+
+$('startBtn').addEventListener('click', async () => {
+  try { await obs.request('StartRecord'); addLog('success', '已发送开始录制命令'); }
+  catch (err) { addLog('error', '开始录制失败: ' + err.message); }
+});
+
+$('stopBtn').addEventListener('click', async () => {
+  if (!confirm('确定要停止录制吗？')) return;
+  try { await obs.request('StopRecord'); addLog('success', '已发送停止录制命令'); }
+  catch (err) { addLog('error', '停止录制失败: ' + err.message); }
+});
+
+$('pauseBtn').addEventListener('click', async () => {
+  try { await obs.request('PauseRecord'); addLog('info', '已发送暂停命令'); }
+  catch (err) { addLog('error', '暂停失败: ' + err.message); }
+});
+
+$('resumeBtn').addEventListener('click', async () => {
+  try { await obs.request('ResumeRecord'); addLog('info', '已发送恢复命令'); }
+  catch (err) { addLog('error', '恢复失败: ' + err.message); }
+});
+
+$('refreshBtn').addEventListener('click', refreshRecordStatus);
+
+$('serverPassword').addEventListener('keypress', (e) => {
+  if (e.key === 'Enter') $('connectBtn').click();
+});
+
+// ========== 启动 ==========
+renderServerTabs();
+fillFormFromActive();
+bindFormSync();
+setControlButtons(false, false, false);
+
+if (serverManager.servers.length > 0) {
+  addLog('info', `就绪。当前选中: ${serverManager.getActive()?.nickname}`);
+} else {
+  addLog('info', '就绪。点 + 添加你的第一个 OBS 服务器。');
+}
+
+// 定时刷新时长（基于本地时间戳，OBS 不推送也能自己走）
+setInterval(() => {
+  if (!recordStartTime) return;
+  let elapsed;
+  if (recordPaused && pauseStartTime) {
+    // 暂停中：固定显示暂停那一刻的时长
+    elapsed = pauseStartTime - recordStartTime - totalPausedMs;
+  } else {
+    elapsed = Date.now() - recordStartTime - totalPausedMs;
+  }
+  $('statDuration').textContent = formatTime(elapsed);
+}, 1000);
+</script>
+</body>
+</html>
